@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "37 5,11,17,23 * * *"
   workflow_dispatch:
+    inputs:
+      hablla_recovery_start:
+        description: "Data inicial da recuperacao Hablla (YYYY-MM-DD); vazio = rotina normal"
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: sheets-sync
@@ -26,8 +32,36 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Sincronizar planilhas
-        run: node src/sheets/run.js sige/sheets/sync.js zenvia/sheets/sync.js zoho/sheets/leads.js hablla/sheets/sync.js
+        run: |
+          if [[ -z "$HABLLA_RECOVERY_START" ]]; then
+            node src/sheets/run.js sige/sheets/sync.js zenvia/sheets/sync.js zoho/sheets/leads.js hablla/sheets/sync.js
+            exit $?
+          fi
+
+          # Backfill manual; a rotina agendada mantem as janelas normais.
+          if [[ ! "$HABLLA_RECOVERY_START" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::Informe a data inicial no formato YYYY-MM-DD."
+            exit 1
+          fi
+          today=$(TZ=America/Sao_Paulo date +%F)
+          start=$(date -u -d "$HABLLA_RECOVERY_START" +%F)
+          if [[ "$start" != "$HABLLA_RECOVERY_START" || "$start" > "$today" || "$start" == "$today" ]]; then
+            echo "::error::A data inicial deve ser valida e anterior a hoje."
+            exit 1
+          fi
+          days=$(( ( $(date -u -d "$today" +%s) - $(date -u -d "$start" +%s) ) / 86400 ))
+          echo "Recuperacao Hablla desde $start ($days dias concluidos; cards incluem hoje)."
+          export REQUIRED_ENV=GOOGLE_CLIENT_EMAIL,GOOGLE_PRIVATE_KEY,HABLLA_TOKEN,HABLLA_WORKSPACE_ID,HABLLA_BOARD_ID,HABLLA_SPREADSHEET_ID
+          export HABLLA_CARDS_DAYS="$days"
+          export HABLLA_SHEETS_ATTENDANTS_DAYS="$days"
+          export HABLLA_SHEETS_CLIENTS_DAYS="$days"
+          export HABLLA_SHEETS_DATASETS=cards,attendants,clients
+          export HABLLA_CARDS_EXHAUSTIVE=true
+          export HABLLA_CARDS_CRAWL_PASSES=2
+          export HABLLA_CARDS_PRESERVE_UNFETCHED=true
+          node src/sheets/run.js hablla/sheets/sync.js
         env:
+          HABLLA_RECOVERY_START: ${{ inputs.hablla_recovery_start }}
           REQUIRED_ENV: GOOGLE_CLIENT_EMAIL,GOOGLE_PRIVATE_KEY,SIGE_TOKEN,SIGE_USER,SIGE_APP,SIGE_SPREADSHEET_ID,ZENVIA_ACCESS_TOKEN,ZENVIA_SPREADSHEET_ID,ZENVIA_SHEET_NAME,ZOHO_CLIENT_ID,ZOHO_CLIENT_SECRET,ZOHO_REFRESH_TOKEN,ZOHO_ACCOUNT_OWNER,ZOHO_LEADS_APP_NAME,ZOHO_LEADS_REPORT_NAME,ZOHO_LEADS_COLUMN_MAPPING,ZOHO_LEADS_SPREADSHEET_ID,ZOHO_LEADS_SHEET_NAME,HABLLA_TOKEN,HABLLA_WORKSPACE_ID,HABLLA_BOARD_ID,HABLLA_SPREADSHEET_ID
           GOOGLE_CLIENT_EMAIL: ${{ secrets.GOOGLE_CLIENT_EMAIL }}
           GOOGLE_PRIVATE_KEY: ${{ secrets.GOOGLE_PRIVATE_KEY }}
