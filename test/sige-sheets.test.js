@@ -12,6 +12,7 @@ const {
   formatarDataBR,
   formatarMesBR,
   isFaturamentoRowInWindow,
+  shouldReplaceFaturamentoRow,
   newServiceAttributionForDate,
   resolveSigeWindow,
   validateFaturamentoHeader,
@@ -151,6 +152,19 @@ test('SIGE reconhece datas seriais do Sheets na janela de substituição', () =>
     ),
     true,
   );
+});
+
+test('SIGE substitui pedido com documento e preserva linha manual sem documento', () => {
+  const start = new Date('2026-12-01T00:00:00.000Z');
+  const end = new Date('2026-12-21T00:00:00.000Z');
+  const order = Array(18).fill('');
+  order[3] = '01/12/2026';
+  order[9] = 'Pedido 264398';
+  const bonus = [...order];
+  bonus[9] = '';
+
+  assert.equal(shouldReplaceFaturamentoRow(order, start, end), true);
+  assert.equal(shouldReplaceFaturamentoRow(bonus, start, end), false);
 });
 
 const header = [

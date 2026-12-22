@@ -224,6 +224,10 @@ function isFaturamentoRowInWindow(row, startDate, endDate) {
   return Boolean(date && date >= startDate && date <= endDate);
 }
 
+function shouldReplaceFaturamentoRow(row, startDate, endDate) {
+  return Boolean(documentKey(row)) && isFaturamentoRowInWindow(row, startDate, endDate);
+}
+
 function dedupeDocumentRowsKeepLast(rows) {
   const seen = new Set();
   const reversed = [];
@@ -636,9 +640,9 @@ async function run() {
       columnRange: "A:R",
       header: latestHeader,
       newRows: uniqueRows,
-      matchColumnIndexes: [3],
+      matchColumnIndexes: [3, 9],
       // Preserve manually entered bonus rows that do not have a SIGE document ID.
-      shouldReplace: (row) => Boolean(documentKey(row)) && isFaturamentoRowInWindow(row, inicio, ontem),
+      shouldReplace: (row) => shouldReplaceFaturamentoRow(row, inicio, ontem),
     });
     secureLog(
       `${result.removed} registros substituidos por ${result.inserted}.`,
@@ -672,6 +676,7 @@ module.exports.cleanupGlobalDocumentDuplicates = cleanupGlobalDocumentDuplicates
 module.exports.documentDeleteRequests = documentDeleteRequests;
 module.exports.duplicateDocumentIndexes = duplicateDocumentIndexes;
 module.exports.isFaturamentoRowInWindow = isFaturamentoRowInWindow;
+module.exports.shouldReplaceFaturamentoRow = shouldReplaceFaturamentoRow;
 module.exports.completedDayWindow = completedDayWindow;
 module.exports.resolveSigeWindow = resolveSigeWindow;
 module.exports.assertNonEmptyWindowReplacement = assertNonEmptyWindowReplacement;
