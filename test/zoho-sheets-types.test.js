@@ -222,6 +222,35 @@ test("Zoho Scheduling cadastra nomes novos uma vez e preserva os apelidos existe
   assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de oliveira santos")), "Andressa de oliveira santos");
 });
 
+test("Zoho Scheduling trata acentos como variação e bloqueia dicionário ambíguo", () => {
+  const result = scheduling.prepareCollaboratorDictionary(
+    [
+      ["Nome SIGE", "Colaborador"],
+      ["Nathália Mota Paiva", "Nathalia Mota"],
+      ["João Pedro Dantas", "João Pedro Dantas"],
+    ],
+    ["Nathalia Mota Paiva", "Joao Pedro Dantas", "Integracao API - Barra"],
+  );
+
+  assert.deepEqual(result.additions, []);
+  assert.equal(
+    result.dictionary.get(scheduling.normalizeDictionaryKey("Nathalia Mota Paiva")),
+    "Nathalia Mota",
+  );
+  assert.throws(
+    () =>
+      scheduling.prepareCollaboratorDictionary(
+        [
+          ["Nome SIGE", "Colaborador"],
+          ["Nathália Mota Paiva", "Nathalia Mota"],
+          ["Nathalia Mota Paiva", "Outra pessoa"],
+        ],
+        [],
+      ),
+    /nome completo duplicado/i,
+  );
+});
+
 test("Zoho Scheduling aplica apenas os tipos históricos nas colunas previstas", () => {
   const row = Array.from({ length: 34 }, (_, index) => `campo-${index}`);
   row[0] = "5511999999999";

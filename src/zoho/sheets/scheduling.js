@@ -191,18 +191,28 @@ function dedupeZohoRecordsById(records) {
 }
 
 function normalizeDictionaryKey(value) {
-  return String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
 }
 
 function isSystemCollaboratorLabel(value) {
-  return normalizeDictionaryKey(value).startsWith("integração api -");
+  return normalizeDictionaryKey(value).startsWith("integracao api -");
 }
 
 function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
   const dictionary = new Map();
   for (const row of dictionaryRows.slice(1)) {
     const name = String(row?.[0] ?? "").trim();
-    if (name) dictionary.set(normalizeDictionaryKey(name), String(row?.[1] ?? "").trim());
+    if (!name) continue;
+    const key = normalizeDictionaryKey(name);
+    if (dictionary.has(key)) {
+      throw new Error("Dicionario possui nome completo duplicado apos normalizacao");
+    }
+    dictionary.set(key, String(row?.[1] ?? "").trim());
   }
 
   const additions = [];
