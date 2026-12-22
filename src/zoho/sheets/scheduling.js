@@ -205,6 +205,7 @@ function isSystemCollaboratorLabel(value) {
 
 function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
   const dictionary = new Map();
+  const aliases = [];
   for (const row of dictionaryRows.slice(1)) {
     const name = String(row?.[0] ?? "").trim();
     if (!name) continue;
@@ -215,6 +216,17 @@ function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
     // Attribution and dashboard labels must retain the full source name. A
     // short display alias can merge distinct collaborators with the same name.
     dictionary.set(key, name);
+    for (const alias of row.slice(1)) {
+      const aliasText = String(alias ?? "").trim();
+      const aliasKey = normalizeDictionaryKey(aliasText);
+      if (aliasKey && aliasKey !== key) aliases.push({ aliasKey, name });
+    }
+  }
+  for (const { aliasKey, name } of aliases) {
+    if (dictionary.has(aliasKey) && dictionary.get(aliasKey) !== name) {
+      throw new Error("Dicionario possui apelido ambiguo entre colaboradores");
+    }
+    dictionary.set(aliasKey, name);
   }
 
   const additions = [];
@@ -227,7 +239,7 @@ function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
     dictionary.set(key, name);
     // Never infer identity from a first name: keep the full Zoho value in both
     // columns so same-first-name collaborators remain distinguishable.
-    additions.push([name, name]);
+    additions.push([name, name, ""]);
   }
   return { dictionary, additions };
 }
@@ -338,7 +350,7 @@ async function run() {
     }
 
     const uniqueZohoRecords = dedupeZohoRecordsById(zohoRecords);
-    const dictionaryRows = await sheets.getValues("'Dicionário'!A:B");
+    const dictionaryRows = await sheets.getValues("'Dicionário'!A:C");
     const collaboratorNames = uniqueZohoRecords.map((record) =>
       formatZohoValue(record[mapping[13]]),
     );
@@ -349,13 +361,13 @@ async function run() {
     if (additions.length) {
       // Refresh just before append so separate scheduled/manual Zoho workflows
       // do not append the same new collaborator concurrently.
-      const latestDictionaryRows = await sheets.getValues("'Dicionário'!A:B");
+      const latestDictionaryRows = await sheets.getValues("'Dicionário'!A:C");
       const { additions: pendingAdditions } = prepareCollaboratorDictionary(
         latestDictionaryRows,
         additions.map(([name]) => name),
       );
-      await sheets.appendValues("'Dicionário'!A:B", pendingAdditions);
-      const verifiedRows = await sheets.getValues("'Dicionário'!A:B");
+      await sheets.appendValues("'Dicionário'!A:C", pendingAdditions);
+      const verifiedRows = await sheets.getValues("'Dicionário'!A:C");
       const verifiedKeys = new Set(
         verifiedRows.slice(1).map((row) => normalizeDictionaryKey(row?.[0])).filter(Boolean),
       );

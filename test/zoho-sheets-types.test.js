@@ -187,9 +187,9 @@ test("Zoho Scheduling registra novos colaboradores automaticamente no dicionario
   ]);
 
   assert.deepEqual(result.additions, [
-    ["Mary Hellen", "Mary Hellen"],
-    ["Dyogo Silva", "Dyogo Silva"],
-    ["Fabiano Sousa Ramos", "Fabiano Sousa Ramos"],
+    ["Mary Hellen", "Mary Hellen", ""],
+    ["Dyogo Silva", "Dyogo Silva", ""],
+    ["Fabiano Sousa Ramos", "Fabiano Sousa Ramos", ""],
   ]);
   assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Mary Hellen")), "Mary Hellen");
   assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Dyogo Silva")), "Dyogo Silva");
@@ -201,7 +201,7 @@ test("Zoho Scheduling normaliza acento e espacos sem duplicar colaborador", () =
     [["Nome completo", "Nome exibido"], ["Yasmin Nascimento", "Yasmin"]],
     ["Yasmín   Nascimento", "Yasmin Nascimento", " NOVA   VENDEDORA "],
   );
-  assert.deepEqual(result.additions, [["NOVA VENDEDORA", "NOVA VENDEDORA"]]);
+  assert.deepEqual(result.additions, [["NOVA VENDEDORA", "NOVA VENDEDORA", ""]]);
   assert.equal(result.dictionary.get("yasmin nascimento"), "Yasmin Nascimento");
 });
 
@@ -250,8 +250,9 @@ test("Zoho Scheduling cadastra nomes novos e usa nomes completos no dicionario",
     ["  Mayara da Silva ", "Andressa de oliveira santos", "Andressa   de oliveira santos", "Integração API - Barra", ""],
   );
 
-  assert.deepEqual(result.additions, [["Andressa de oliveira santos", "Andressa de oliveira santos"]]);
+  assert.deepEqual(result.additions, [["Andressa de oliveira santos", "Andressa de oliveira santos", ""]]);
   assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Mayara da Silva")), "Mayara da Silva");
+  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Mayara")), "Mayara da Silva");
   assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de oliveira santos")), "Andressa de oliveira santos");
 });
 
@@ -261,7 +262,7 @@ test("Zoho Scheduling usa nomes completos e separa colaboradores com o mesmo pri
     ["Andressa de Oliveira Santos", "Andressa de Souza Lima"],
   );
 
-  assert.deepEqual(result.additions, [["Andressa de Souza Lima", "Andressa de Souza Lima"]]);
+  assert.deepEqual(result.additions, [["Andressa de Souza Lima", "Andressa de Souza Lima", ""]]);
   assert.equal(
     result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de Oliveira Santos")),
     "Andressa de Oliveira Santos",

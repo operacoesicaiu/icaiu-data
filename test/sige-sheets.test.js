@@ -5,6 +5,8 @@ const {
   assertNonEmptyWindowReplacement,
   cleanupGlobalDocumentDuplicates,
   contactByCpfFromRows,
+  buildCollaboratorNameMap,
+  canonicalizeCollaboratorName,
   dedupeDocumentRowsKeepLast,
   digitsToNumber,
   documentDeleteRequests,
@@ -138,6 +140,43 @@ test('SIGE atribui novo serviço somente ao responsável com evento do mesmo CPF
   assert.equal(
     newServiceAttributionForDate([row('01/12/2026', 'Andressa', 'Retirada')], '2026-12-01'),
     null,
+  );
+});
+
+test('SIGE consolida apelidos históricos no nome completo e mantém homônimas separadas', () => {
+  const names = buildCollaboratorNameMap([
+    ['Nome completo', 'Nome', 'Nome anterior'],
+    ['Mayara Andrade Oliveira dos Santos', 'Mayara Andrade Oliveira dos Santos', 'Mayara Andrade'],
+    ['Andressa de Oliveira Santos', 'Andressa de Oliveira Santos', 'Andressa'],
+    ['Andressa de Souza Lima', 'Andressa de Souza Lima', 'Andressa Souza'],
+  ]);
+
+  assert.equal(canonicalizeCollaboratorName('Mayara Andrade', names), 'Mayara Andrade Oliveira dos Santos');
+  assert.equal(canonicalizeCollaboratorName('Andressa', names), 'Andressa de Oliveira Santos');
+  assert.equal(canonicalizeCollaboratorName('Andressa Souza', names), 'Andressa de Souza Lima');
+  assert.equal(canonicalizeCollaboratorName('Pessoa desconhecida', names), 'Pessoa desconhecida');
+  assert.throws(
+    () => buildCollaboratorNameMap([
+      ['Nome completo', 'Nome', 'Nome anterior'],
+      ['Andressa de Oliveira Santos', 'Andressa', 'Andressa'],
+      ['Andressa de Souza Lima', 'Andressa Souza', 'Andressa'],
+    ]),
+    /apelido ambiguo/i,
+  );
+});
+
+test('SIGE canoniza o responsável do novo serviço usando o apelido histórico', () => {
+  const names = buildCollaboratorNameMap([
+    ['Nome completo', 'Nome', 'Nome anterior'],
+    ['Mayara Andrade Oliveira dos Santos', 'Mayara Andrade Oliveira dos Santos', 'Mayara Andrade'],
+  ]);
+  const row = Array(20).fill('');
+  row[6] = 'Novo serviço';
+  row[15] = 'Mayara Andrade';
+  row[19] = '01/12/2026';
+  assert.deepEqual(
+    newServiceAttributionForDate([row], '2026-12-01', names),
+    { dateSerial: 46357, responsible: 'Mayara Andrade Oliveira dos Santos' },
   );
 });
 

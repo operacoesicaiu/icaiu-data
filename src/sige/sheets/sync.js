@@ -156,7 +156,42 @@ function dateToExcelSerial(dateStr) {
   );
 }
 
-function newServiceAttributionForDate(rows, saleDate) {
+function normalizeCollaboratorKey(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
+}
+
+function buildCollaboratorNameMap(dictionaryRows) {
+  const names = new Map();
+  const addName = (candidate, fullName) => {
+    const key = normalizeCollaboratorKey(candidate);
+    if (!key) return;
+    const existing = names.get(key);
+    if (existing && existing !== fullName) {
+      throw new Error("Dicionario possui apelido ambiguo entre colaboradores");
+    }
+    names.set(key, fullName);
+  };
+
+  for (const row of (Array.isArray(dictionaryRows) ? dictionaryRows.slice(1) : [])) {
+    const fullName = String(row?.[0] ?? "").trim().replace(/\s+/g, " ");
+    if (!fullName) continue;
+    addName(fullName, fullName);
+    for (const alias of row.slice(1)) addName(alias, fullName);
+  }
+  return names;
+}
+
+function canonicalizeCollaboratorName(value, collaboratorNames) {
+  const name = String(value ?? "").trim().replace(/\s+/g, " ");
+  return collaboratorNames?.get(normalizeCollaboratorKey(name)) || name;
+}
+
+function newServiceAttributionForDate(rows, saleDate, collaboratorNames) {
   const saleDateSerial = dateToExcelSerial(formatarDataBR(saleDate));
   if (saleDateSerial === "") return null;
 
@@ -165,7 +200,9 @@ function newServiceAttributionForDate(rows, saleDate) {
     return type.includes("novo") && dateToExcelSerial(row?.[19]) === saleDateSerial;
   });
   const responsibles = [...new Set(
-    matches.map((row) => String(row?.[15] || "").trim()).filter(Boolean),
+    matches
+      .map((row) => canonicalizeCollaboratorName(row?.[15], collaboratorNames))
+      .filter(Boolean),
   )];
   if (responsibles.length !== 1) return null;
   return { dateSerial: saleDateSerial, responsible: responsibles[0] };
@@ -451,6 +488,9 @@ async function run() {
     // ================================
 
     const erpRows = await sheets.getValues("ERP!A:AH");
+    const collaboratorNames = buildCollaboratorNameMap(
+      await sheets.getValues("'Dicionário'!A:C"),
+    );
 
     const COL = {
       CPF: 3,
@@ -527,6 +567,7 @@ async function run() {
         const newServiceAttribution = newServiceAttributionForDate(
           erpByCpf.get(clienteCpfLimpo) || [],
           dataVendaInput,
+          collaboratorNames,
         );
         if (newServiceAttribution) {
           serialNovo = newServiceAttribution.dateSerial;
@@ -555,7 +596,10 @@ async function run() {
               if (dataERP <= dataVenda) {
                 serialRetirada = dateToExcelSerial(dataERPStr);
 
-                respRetirada = r[COL.RESP] || "Sem vendedor";
+                respRetirada = canonicalizeCollaboratorName(
+                  r[COL.RESP],
+                  collaboratorNames,
+                ) || "Sem vendedor";
               }
             }
             if (serialNovo !== "" && serialRetirada !== "") break;
@@ -684,6 +728,8 @@ module.exports.formatarDataBR = formatarDataBR;
 module.exports.formatarMesBR = formatarMesBR;
 module.exports.contactByCpfFromRows = contactByCpfFromRows;
 module.exports.newServiceAttributionForDate = newServiceAttributionForDate;
+module.exports.buildCollaboratorNameMap = buildCollaboratorNameMap;
+module.exports.canonicalizeCollaboratorName = canonicalizeCollaboratorName;
 
 if (require.main === module) {
   run().catch(() => {
