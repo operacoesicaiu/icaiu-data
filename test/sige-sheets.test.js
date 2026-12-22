@@ -111,6 +111,11 @@ test('reutiliza contato historico por CPF e normaliza somente o prefixo tecnico'
 });
 
 test('SIGE atribui novo serviço somente ao responsável com evento do mesmo CPF e data', () => {
+  const collaborators = buildCollaboratorNameMap([
+    ['Nome completo', 'Nome', 'Nome anterior'],
+    ['Andressa', 'Andressa', ''],
+    ['Outra pessoa', 'Outra pessoa', ''],
+  ]);
   const row = (date, responsible, type = 'Novo serviço') => {
     const value = Array(20).fill('');
     value[6] = type;
@@ -123,22 +128,22 @@ test('SIGE atribui novo serviço somente ao responsável com evento do mesmo CPF
     newServiceAttributionForDate([
       row('30/11/2026', 'Outra pessoa'),
       row('01/12/2026', 'Andressa'),
-    ], '2026-12-01'),
+    ], '2026-12-01', collaborators),
     { dateSerial: 46357, responsible: 'Andressa' },
   );
   assert.equal(
-    newServiceAttributionForDate([row('30/11/2026', 'Andressa')], '2026-12-01'),
+    newServiceAttributionForDate([row('30/11/2026', 'Andressa')], '2026-12-01', collaborators),
     null,
   );
   assert.equal(
     newServiceAttributionForDate([
       row('01/12/2026', 'Andressa'),
       row('01/12/2026', 'Outra pessoa'),
-    ], '2026-12-01'),
+    ], '2026-12-01', collaborators),
     null,
   );
   assert.equal(
-    newServiceAttributionForDate([row('01/12/2026', 'Andressa', 'Retirada')], '2026-12-01'),
+    newServiceAttributionForDate([row('01/12/2026', 'Andressa', 'Retirada')], '2026-12-01', collaborators),
     null,
   );
 });
@@ -154,7 +159,8 @@ test('SIGE consolida apelidos históricos no nome completo e mantém homônimas 
   assert.equal(canonicalizeCollaboratorName('Mayara Andrade', names), 'Mayara Andrade Oliveira dos Santos');
   assert.equal(canonicalizeCollaboratorName('Andressa', names), 'Andressa de Oliveira Santos');
   assert.equal(canonicalizeCollaboratorName('Andressa Souza', names), 'Andressa de Souza Lima');
-  assert.equal(canonicalizeCollaboratorName('Pessoa desconhecida', names), 'Pessoa desconhecida');
+  assert.equal(canonicalizeCollaboratorName('Pessoa desconhecida', names), '');
+  assert.equal(canonicalizeCollaboratorName('', names), '');
   assert.throws(
     () => buildCollaboratorNameMap([
       ['Nome completo', 'Nome', 'Nome anterior'],
@@ -163,6 +169,17 @@ test('SIGE consolida apelidos históricos no nome completo e mantém homônimas 
     ]),
     /apelido ambiguo/i,
   );
+});
+
+test('SIGE rejeita atribuição histórica a colaborador fora do setor elegível', () => {
+  const names = buildCollaboratorNameMap([
+    ['Nome completo', 'Nome', 'Nome anterior'],
+    ['Giovana Moura', 'Giovana Moura', 'Giovana'],
+    ['Fabiano Sousa Ramos', 'Fabiano Sousa Ramos', 'Fabiano'],
+  ], new Set(['Giovana Moura']));
+  assert.equal(canonicalizeCollaboratorName('Giovana', names), 'Giovana Moura');
+  assert.equal(canonicalizeCollaboratorName('Fabiano Sousa Ramos', names), '');
+  assert.equal(canonicalizeCollaboratorName('Fabiano', names), '');
 });
 
 test('SIGE canoniza o responsável do novo serviço usando o apelido histórico', () => {

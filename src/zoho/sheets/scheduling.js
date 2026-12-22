@@ -132,8 +132,8 @@ function resolveSchedulingWindow(env = process.env, now = new Date()) {
 
 function buildSchedulingCriteria(window) {
   return (
-    `(Data_e_hora_de_inicio_do_formulario >= "${formatZohoDate(window.startDate)} 00:00:00" && ` +
-    `Data_e_hora_de_inicio_do_formulario <= "${formatZohoDate(window.endDate)} 23:59:59")`
+    `(Data_e_hora_de_in_cio_do_servi_o >= "${formatZohoDate(window.startDate)} 00:00:00" && ` +
+    `Data_e_hora_de_in_cio_do_servi_o <= "${formatZohoDate(window.endDate)} 23:59:59")`
   );
 }
 
@@ -244,6 +244,33 @@ function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
   return { dictionary, additions };
 }
 
+function buildSalesCollaboratorMap(rosterRecords, dictionaryRows = []) {
+  const eligible = new Map();
+  const fullNames = new Set();
+  const add = (value, fullName) => {
+    const key = normalizeDictionaryKey(value);
+    if (!key) return;
+    const existing = eligible.get(key);
+    if (existing && existing !== fullName) {
+      throw new Error("Cadastro Zoho possui nome de atendente ambiguo");
+    }
+    eligible.set(key, fullName);
+  };
+  for (const record of Array.isArray(rosterRecords) ? rosterRecords : []) {
+    if (normalizeDictionaryKey(record?.Setor) !== "atendimento") continue;
+    const fullName = formatZohoValue(record?.Nome_do_t_cnico).trim().replace(/\s+/g, " ");
+    if (!fullName) continue;
+    fullNames.add(fullName);
+    add(fullName, fullName);
+  }
+  for (const row of Array.isArray(dictionaryRows) ? dictionaryRows.slice(1) : []) {
+    const fullName = String(row?.[0] ?? "").trim().replace(/\s+/g, " ");
+    if (!fullNames.has(fullName)) continue;
+    for (const alias of row.slice(1)) add(alias, fullName);
+  }
+  return eligible;
+}
+
 function assertNonEmptyWindowReplacement({
   incomingCount,
   existingValues,
@@ -350,35 +377,20 @@ async function run() {
     }
 
     const uniqueZohoRecords = dedupeZohoRecordsById(zohoRecords);
-    const dictionaryRows = await sheets.getValues("'Dicionário'!A:C");
-    const collaboratorNames = uniqueZohoRecords.map((record) =>
-      formatZohoValue(record[mapping[13]]),
-    );
-    const { dictionary, additions } = prepareCollaboratorDictionary(
-      dictionaryRows,
-      collaboratorNames,
-    );
-    if (additions.length) {
-      // Refresh just before append so separate scheduled/manual Zoho workflows
-      // do not append the same new collaborator concurrently.
-      const latestDictionaryRows = await sheets.getValues("'Dicionário'!A:C");
-      const { additions: pendingAdditions } = prepareCollaboratorDictionary(
-        latestDictionaryRows,
-        additions.map(([name]) => name),
+    const rosterRecords = [];
+    let rosterFrom = 1;
+    while (true) {
+      const response = await zoho.get(
+        `https://creator.zoho.com/api/v2/${config.accountOwner}/${config.appName}/report/Cadastro_de_T_cnico_Report`,
+        { params: { from: rosterFrom, limit: 200 } },
       );
-      await sheets.appendValues("'Dicionário'!A:C", pendingAdditions);
-      const verifiedRows = await sheets.getValues("'Dicionário'!A:C");
-      const verifiedKeys = new Set(
-        verifiedRows.slice(1).map((row) => normalizeDictionaryKey(row?.[0])).filter(Boolean),
-      );
-      const missing = additions.filter(([name]) => !verifiedKeys.has(normalizeDictionaryKey(name)));
-      if (missing.length) {
-        throw new Error(`Nao foi possivel confirmar ${missing.length} novo(s) nome(s) no Dicionario`);
-      }
-      if (pendingAdditions.length) {
-        secureLog(`Dicionario atualizado automaticamente: ${pendingAdditions.length} novo(s) colaborador(es).`);
-      }
+      const page = extractZohoRecords(response, "cadastro de colaboradores Zoho");
+      rosterRecords.push(...page);
+      if (page.length < 200) break;
+      rosterFrom += 200;
     }
+    const dictionaryRows = await sheets.getValues("'Dicionário'!A:C");
+    const dictionary = buildSalesCollaboratorMap(rosterRecords, dictionaryRows);
     const countMap = {};
     for (const record of uniqueZohoRecords) {
       const valueM = formatZohoValue(record[mapping[12]]);
@@ -436,7 +448,7 @@ async function run() {
     if (!finalData.length) {
       const escapedSheetName = config.sheetName.replace(/'/g, "''");
       const existingDates = await sheets.getValues(
-        `'${escapedSheetName}'!R2:R`,
+        `'${escapedSheetName}'!T2:T`,
       );
       assertNonEmptyWindowReplacement({
         incomingCount: 0,
@@ -456,9 +468,9 @@ async function run() {
       columnRange: "A:AH",
       header: currentHeader,
       newRows: finalData,
-      matchColumnIndexes: [17],
+      matchColumnIndexes: [19],
       shouldReplace: (row) => {
-        const date = parseSheetDate(row[17]);
+        const date = parseSheetDate(row[19]);
         return date && date >= startDate && date <= endDate;
       },
     });
@@ -478,6 +490,7 @@ run.dedupeZohoRecordsById = dedupeZohoRecordsById;
 run.normalizeDictionaryKey = normalizeDictionaryKey;
 run.isSystemCollaboratorLabel = isSystemCollaboratorLabel;
 run.prepareCollaboratorDictionary = prepareCollaboratorDictionary;
+run.buildSalesCollaboratorMap = buildSalesCollaboratorMap;
 run.assertNonEmptyWindowReplacement = assertNonEmptyWindowReplacement;
 module.exports = run;
 

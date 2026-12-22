@@ -7,6 +7,8 @@ const {
   today: saoPauloToday,
 } = require("../../lib/sao-paulo-date");
 const { getSigePersonByCpfCnpj, listSigeOrdersForDay } = require("../api");
+const createZohoClient = require("../../zoho/api");
+const { extractZohoRecords } = require("../../zoho/response");
 
 // ================================
 // UTILITÁRIOS
@@ -165,8 +167,11 @@ function normalizeCollaboratorKey(value) {
     .toLocaleLowerCase("pt-BR");
 }
 
-function buildCollaboratorNameMap(dictionaryRows) {
+function buildCollaboratorNameMap(dictionaryRows, eligibleCollaboratorNames) {
   const names = new Map();
+  const eligible = eligibleCollaboratorNames
+    ? new Set([...eligibleCollaboratorNames].map(normalizeCollaboratorKey))
+    : null;
   const addName = (candidate, fullName) => {
     const key = normalizeCollaboratorKey(candidate);
     if (!key) return;
@@ -180,15 +185,47 @@ function buildCollaboratorNameMap(dictionaryRows) {
   for (const row of (Array.isArray(dictionaryRows) ? dictionaryRows.slice(1) : [])) {
     const fullName = String(row?.[0] ?? "").trim().replace(/\s+/g, " ");
     if (!fullName) continue;
+    if (eligible && !eligible.has(normalizeCollaboratorKey(fullName))) continue;
     addName(fullName, fullName);
     for (const alias of row.slice(1)) addName(alias, fullName);
   }
   return names;
 }
 
+async function getEligibleZohoCollaborators() {
+  const accountOwner = process.env.ZOHO_ACCOUNT_OWNER;
+  const appName = process.env.ZOHO_SCHEDULING_APP_NAME || process.env.ZOHO_APP_NAME;
+  if (!accountOwner || !appName) {
+    throw new Error("Configuracao Zoho ausente para validar responsaveis comerciais");
+  }
+  const zoho = await createZohoClient();
+  const records = [];
+  for (let from = 1; ; from += 200) {
+    const response = await zoho.get(
+      `https://creator.zoho.com/api/v2/${accountOwner}/${appName}/report/Cadastro_de_T_cnico_Report`,
+      { params: { from, limit: 200 } },
+    );
+    const page = extractZohoRecords(response, "cadastro de colaboradores Zoho");
+    records.push(...page);
+    if (page.length < 200) break;
+  }
+  const eligible = new Set();
+  for (const record of records) {
+    if (normalizeCollaboratorKey(record?.Setor) !== "atendimento") continue;
+    const field = record?.Nome_do_t_cnico;
+    const name = String(field?.display_value || field || "").trim().replace(/\s+/g, " ");
+    if (name) eligible.add(name);
+  }
+  if (!eligible.size) throw new Error("Zoho nao retornou colaboradores do setor Atendimento");
+  return eligible;
+}
+
 function canonicalizeCollaboratorName(value, collaboratorNames) {
   const name = String(value ?? "").trim().replace(/\s+/g, " ");
-  return collaboratorNames?.get(normalizeCollaboratorKey(name)) || name;
+  if (!name) return "";
+  // A responsible must exist in the Zoho collaborator dictionary. Keeping an
+  // unknown ERP label here would silently credit a sale to an unverified name.
+  return collaboratorNames?.get(normalizeCollaboratorKey(name)) || "";
 }
 
 function newServiceAttributionForDate(rows, saleDate, collaboratorNames) {
@@ -488,8 +525,10 @@ async function run() {
     // ================================
 
     const erpRows = await sheets.getValues("ERP!A:AH");
+    const eligibleCollaborators = await getEligibleZohoCollaborators();
     const collaboratorNames = buildCollaboratorNameMap(
       await sheets.getValues("'Dicionário'!A:C"),
+      eligibleCollaborators,
     );
 
     const COL = {
@@ -623,7 +662,9 @@ async function run() {
           valorTotal,
           p.Vendedor || "",
           `Pedido ${p.Codigo}`,
-          digitsToNumber(clienteCpf),
+          // CPF/CNPJ is an identifier, not a quantity. Keep it as text so a
+          // leading zero survives a Sheets round trip and later CPF matching.
+          String(clienteCpf).replace(/\D/g, ""),
           displayNovo,
           respNovo,
           serialRetirada !== "" ? valorTotal * 0.5 : valorTotal,
@@ -729,6 +770,7 @@ module.exports.formatarMesBR = formatarMesBR;
 module.exports.contactByCpfFromRows = contactByCpfFromRows;
 module.exports.newServiceAttributionForDate = newServiceAttributionForDate;
 module.exports.buildCollaboratorNameMap = buildCollaboratorNameMap;
+module.exports.getEligibleZohoCollaborators = getEligibleZohoCollaborators;
 module.exports.canonicalizeCollaboratorName = canonicalizeCollaboratorName;
 
 if (require.main === module) {

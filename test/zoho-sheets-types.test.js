@@ -147,7 +147,7 @@ test("Zoho Scheduling preserva o default e permite dias concluidos ou datas expl
   assert.equal(explicit.endDay, "2026-07-10");
   assert.equal(
     scheduling.buildSchedulingCriteria(explicit),
-    '(Data_e_hora_de_inicio_do_formulario >= "03-Jul-2026 00:00:00" && Data_e_hora_de_inicio_do_formulario <= "10-Jul-2026 23:59:59")',
+    '(Data_e_hora_de_in_cio_do_servi_o >= "03-Jul-2026 00:00:00" && Data_e_hora_de_in_cio_do_servi_o <= "10-Jul-2026 23:59:59")',
   );
 });
 
@@ -271,6 +271,25 @@ test("Zoho Scheduling usa nomes completos e separa colaboradores com o mesmo pri
     result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de Souza Lima")),
     "Andressa de Souza Lima",
   );
+});
+
+test("Zoho Scheduling credita apenas colaboradores do setor Atendimento", () => {
+  const names = scheduling.buildSalesCollaboratorMap([
+    { Nome_do_t_cnico: { display_value: "Giovana Moura" }, Setor: "Atendimento" },
+    { Nome_do_t_cnico: { display_value: "Mayara Andrade Oliveira dos Santos" }, Setor: "Atendimento" },
+    { Nome_do_t_cnico: { display_value: "Alline Bernardini Galrão de França" }, Setor: "Lojas" },
+    { Nome_do_t_cnico: { display_value: "Bruna Alves Nunes" }, Setor: "Estoque" },
+  ], [
+    ["Nome completo", "Nome", "Nome anterior"],
+    ["Giovana Moura", "Giovana", ""],
+    ["Mayara Andrade Oliveira dos Santos", "Mayara Andrade", ""],
+    ["Alline Bernardini Galrão de França", "Alline", ""],
+  ]);
+
+  assert.equal(names.get(scheduling.normalizeDictionaryKey("Giovana")), "Giovana Moura");
+  assert.equal(names.get(scheduling.normalizeDictionaryKey("Mayara Andrade")), "Mayara Andrade Oliveira dos Santos");
+  assert.equal(names.has(scheduling.normalizeDictionaryKey("Alline Bernardini Galrão de França")), false);
+  assert.equal(names.has(scheduling.normalizeDictionaryKey("Bruna Alves Nunes")), false);
 });
 
 test("Zoho Scheduling trata acentos como variação e bloqueia dicionário ambíguo", () => {
