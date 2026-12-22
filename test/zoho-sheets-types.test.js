@@ -202,7 +202,7 @@ test("Zoho Scheduling normaliza acento e espacos sem duplicar colaborador", () =
     ["Yasmín   Nascimento", "Yasmin Nascimento", " NOVA   VENDEDORA "],
   );
   assert.deepEqual(result.additions, [["NOVA VENDEDORA", "NOVA VENDEDORA"]]);
-  assert.equal(result.dictionary.get("yasmin nascimento"), "Yasmin");
+  assert.equal(result.dictionary.get("yasmin nascimento"), "Yasmin Nascimento");
 });
 
 test("Zoho Scheduling deduplica IDs, rejeita hoje e protege retorno vazio", () => {
@@ -244,15 +244,32 @@ test("Zoho Scheduling deduplica IDs, rejeita hoje e protege retorno vazio", () =
   );
 });
 
-test("Zoho Scheduling cadastra nomes novos uma vez e preserva os apelidos existentes", () => {
+test("Zoho Scheduling cadastra nomes novos e usa nomes completos no dicionario", () => {
   const result = scheduling.prepareCollaboratorDictionary(
     [["Nome SIGE", "Colaborador"], ["Mayara da Silva", "Mayara"]],
     ["  Mayara da Silva ", "Andressa de oliveira santos", "Andressa   de oliveira santos", "Integração API - Barra", ""],
   );
 
   assert.deepEqual(result.additions, [["Andressa de oliveira santos", "Andressa de oliveira santos"]]);
-  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Mayara da Silva")), "Mayara");
+  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Mayara da Silva")), "Mayara da Silva");
   assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de oliveira santos")), "Andressa de oliveira santos");
+});
+
+test("Zoho Scheduling usa nomes completos e separa colaboradores com o mesmo primeiro nome", () => {
+  const result = scheduling.prepareCollaboratorDictionary(
+    [["Nome SIGE", "Colaborador"], ["Andressa de Oliveira Santos", "Andressa"]],
+    ["Andressa de Oliveira Santos", "Andressa de Souza Lima"],
+  );
+
+  assert.deepEqual(result.additions, [["Andressa de Souza Lima", "Andressa de Souza Lima"]]);
+  assert.equal(
+    result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de Oliveira Santos")),
+    "Andressa de Oliveira Santos",
+  );
+  assert.equal(
+    result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de Souza Lima")),
+    "Andressa de Souza Lima",
+  );
 });
 
 test("Zoho Scheduling trata acentos como variação e bloqueia dicionário ambíguo", () => {
@@ -268,7 +285,7 @@ test("Zoho Scheduling trata acentos como variação e bloqueia dicionário ambí
   assert.deepEqual(result.additions, []);
   assert.equal(
     result.dictionary.get(scheduling.normalizeDictionaryKey("Nathalia Mota Paiva")),
-    "Nathalia Mota",
+    "Nathália Mota Paiva",
   );
   assert.throws(
     () =>

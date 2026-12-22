@@ -212,7 +212,9 @@ function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
     if (dictionary.has(key)) {
       throw new Error("Dicionario possui nome completo duplicado apos normalizacao");
     }
-    dictionary.set(key, String(row?.[1] ?? "").trim());
+    // Attribution and dashboard labels must retain the full source name. A
+    // short display alias can merge distinct collaborators with the same name.
+    dictionary.set(key, name);
   }
 
   const additions = [];
@@ -223,6 +225,8 @@ function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
     if (!key || isSystemCollaboratorLabel(name) || dictionary.has(key) || seen.has(key)) continue;
     seen.add(key);
     dictionary.set(key, name);
+    // Never infer identity from a first name: keep the full Zoho value in both
+    // columns so same-first-name collaborators remain distinguishable.
     additions.push([name, name]);
   }
   return { dictionary, additions };
