@@ -274,12 +274,13 @@ test("Zoho Scheduling usa nomes completos e separa colaboradores com o mesmo pri
 });
 
 test("Zoho Scheduling credita apenas colaboradores do setor Atendimento", () => {
-  const names = scheduling.buildSalesCollaboratorMap([
+  const roster = [
     { Nome_do_t_cnico: { display_value: "Giovana Moura" }, Setor: "Atendimento" },
     { Nome_do_t_cnico: { display_value: "Mayara Andrade Oliveira dos Santos" }, Setor: "Atendimento" },
     { Nome_do_t_cnico: { display_value: "Alline Bernardini Galrão de França" }, Setor: "Lojas" },
     { Nome_do_t_cnico: { display_value: "Bruna Alves Nunes" }, Setor: "Estoque" },
-  ], [
+  ];
+  const names = scheduling.buildSalesCollaboratorMap(roster, [
     ["Nome completo", "Nome", "Nome anterior"],
     ["Giovana Moura", "Giovana", ""],
     ["Mayara Andrade Oliveira dos Santos", "Mayara Andrade", ""],
@@ -290,6 +291,15 @@ test("Zoho Scheduling credita apenas colaboradores do setor Atendimento", () => 
   assert.equal(names.get(scheduling.normalizeDictionaryKey("Mayara Andrade")), "Mayara Andrade Oliveira dos Santos");
   assert.equal(names.has(scheduling.normalizeDictionaryKey("Alline Bernardini Galrão de França")), false);
   assert.equal(names.has(scheduling.normalizeDictionaryKey("Bruna Alves Nunes")), false);
+  assert.deepEqual(scheduling.eligibleSalesNames(roster), [
+    "Giovana Moura",
+    "Mayara Andrade Oliveira dos Santos",
+  ]);
+  const additions = scheduling.prepareCollaboratorDictionary(
+    [["Nome completo", "Nome", "Nome anterior"], ["Giovana Moura", "Giovana Moura", ""]],
+    scheduling.eligibleSalesNames(roster),
+  ).additions;
+  assert.deepEqual(additions, [["Mayara Andrade Oliveira dos Santos", "Mayara Andrade Oliveira dos Santos", ""]]);
 });
 
 test("Zoho Scheduling trata acentos como variação e bloqueia dicionário ambíguo", () => {

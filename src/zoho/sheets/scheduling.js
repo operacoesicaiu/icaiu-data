@@ -271,6 +271,13 @@ function buildSalesCollaboratorMap(rosterRecords, dictionaryRows = []) {
   return eligible;
 }
 
+function eligibleSalesNames(rosterRecords) {
+  return (Array.isArray(rosterRecords) ? rosterRecords : [])
+    .filter((record) => normalizeDictionaryKey(record?.Setor) === "atendimento")
+    .map((record) => formatZohoValue(record?.Nome_do_t_cnico).trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+}
+
 function assertNonEmptyWindowReplacement({
   incomingCount,
   existingValues,
@@ -389,7 +396,29 @@ async function run() {
       if (page.length < 200) break;
       rosterFrom += 200;
     }
-    const dictionaryRows = await sheets.getValues("'Dicionário'!A:C");
+    let dictionaryRows = await sheets.getValues("'Dicionário'!A:C");
+    const newSellers = prepareCollaboratorDictionary(
+      dictionaryRows,
+      eligibleSalesNames(rosterRecords),
+    ).additions;
+    if (newSellers.length) {
+      const latestRows = await sheets.getValues("'Dicionário'!A:C");
+      const pending = prepareCollaboratorDictionary(
+        latestRows,
+        newSellers.map(([name]) => name),
+      ).additions;
+      if (pending.length) {
+        await sheets.appendValues("'Dicionário'!A:C", pending);
+        dictionaryRows = await sheets.getValues("'Dicionário'!A:C");
+        const saved = new Set(dictionaryRows.slice(1).map((row) => normalizeDictionaryKey(row?.[0])));
+        if (pending.some(([name]) => !saved.has(normalizeDictionaryKey(name)))) {
+          throw new Error("Nao foi possivel confirmar novo vendedor no Dicionario");
+        }
+        secureLog(`Dicionario atualizado com ${pending.length} novo(s) vendedor(es) do setor Atendimento.`);
+      } else {
+        dictionaryRows = latestRows;
+      }
+    }
     const dictionary = buildSalesCollaboratorMap(rosterRecords, dictionaryRows);
     const countMap = {};
     for (const record of uniqueZohoRecords) {
@@ -491,6 +520,7 @@ run.normalizeDictionaryKey = normalizeDictionaryKey;
 run.isSystemCollaboratorLabel = isSystemCollaboratorLabel;
 run.prepareCollaboratorDictionary = prepareCollaboratorDictionary;
 run.buildSalesCollaboratorMap = buildSalesCollaboratorMap;
+run.eligibleSalesNames = eligibleSalesNames;
 run.assertNonEmptyWindowReplacement = assertNonEmptyWindowReplacement;
 module.exports = run;
 
