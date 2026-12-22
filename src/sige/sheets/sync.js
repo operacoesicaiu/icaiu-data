@@ -172,6 +172,9 @@ function newServiceAttributionForDate(rows, saleDate) {
 }
 
 function parseSheetDate(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
+  }
   const text = String(value || "").split(" ")[0];
   const br = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (br) {

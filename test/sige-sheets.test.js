@@ -11,6 +11,7 @@ const {
   duplicateDocumentIndexes,
   formatarDataBR,
   formatarMesBR,
+  isFaturamentoRowInWindow,
   newServiceAttributionForDate,
   resolveSigeWindow,
   validateFaturamentoHeader,
@@ -136,6 +137,19 @@ test('SIGE atribui novo serviço somente ao responsável com evento do mesmo CPF
   assert.equal(
     newServiceAttributionForDate([row('01/12/2026', 'Andressa', 'Retirada')], '2026-12-01'),
     null,
+  );
+});
+
+test('SIGE reconhece datas seriais do Sheets na janela de substituição', () => {
+  const row = Array(18).fill('');
+  row[3] = 46357;
+  assert.equal(
+    isFaturamentoRowInWindow(
+      row,
+      new Date('2026-12-01T00:00:00.000Z'),
+      new Date('2026-12-21T00:00:00.000Z'),
+    ),
+    true,
   );
 });
 
