@@ -190,6 +190,34 @@ function dedupeZohoRecordsById(records) {
   return [...unique.values()];
 }
 
+function normalizeDictionaryKey(value) {
+  return String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+}
+
+function isSystemCollaboratorLabel(value) {
+  return normalizeDictionaryKey(value).startsWith("integração api -");
+}
+
+function prepareCollaboratorDictionary(dictionaryRows, collaboratorNames) {
+  const dictionary = new Map();
+  for (const row of dictionaryRows.slice(1)) {
+    const name = String(row?.[0] ?? "").trim();
+    if (name) dictionary.set(normalizeDictionaryKey(name), String(row?.[1] ?? "").trim());
+  }
+
+  const additions = [];
+  const seen = new Set();
+  for (const rawName of collaboratorNames) {
+    const name = String(rawName ?? "").trim().replace(/\s+/g, " ");
+    const key = normalizeDictionaryKey(name);
+    if (!key || isSystemCollaboratorLabel(name) || dictionary.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    dictionary.set(key, name);
+    additions.push([name, name]);
+  }
+  return { dictionary, additions };
+}
+
 function assertNonEmptyWindowReplacement({
   incomingCount,
   existingValues,
@@ -297,9 +325,34 @@ async function run() {
 
     const uniqueZohoRecords = dedupeZohoRecordsById(zohoRecords);
     const dictionaryRows = await sheets.getValues("'Dicionário'!A:B");
-    const dictionary = Object.fromEntries(
-      dictionaryRows.slice(1).filter((row) => row[0]).map((row) => [row[0], row[1] || ""]),
+    const collaboratorNames = uniqueZohoRecords.map((record) =>
+      formatZohoValue(record[mapping[13]]),
     );
+    const { dictionary, additions } = prepareCollaboratorDictionary(
+      dictionaryRows,
+      collaboratorNames,
+    );
+    if (additions.length) {
+      // Refresh just before append so separate scheduled/manual Zoho workflows
+      // do not append the same new collaborator concurrently.
+      const latestDictionaryRows = await sheets.getValues("'Dicionário'!A:B");
+      const { additions: pendingAdditions } = prepareCollaboratorDictionary(
+        latestDictionaryRows,
+        additions.map(([name]) => name),
+      );
+      await sheets.appendValues("'Dicionário'!A:B", pendingAdditions);
+      const verifiedRows = await sheets.getValues("'Dicionário'!A:B");
+      const verifiedKeys = new Set(
+        verifiedRows.slice(1).map((row) => normalizeDictionaryKey(row?.[0])).filter(Boolean),
+      );
+      const missing = additions.filter(([name]) => !verifiedKeys.has(normalizeDictionaryKey(name)));
+      if (missing.length) {
+        throw new Error(`Nao foi possivel confirmar ${missing.length} novo(s) nome(s) no Dicionario`);
+      }
+      if (pendingAdditions.length) {
+        secureLog(`Dicionario atualizado automaticamente: ${pendingAdditions.length} novo(s) colaborador(es).`);
+      }
+    }
     const countMap = {};
     for (const record of uniqueZohoRecords) {
       const valueM = formatZohoValue(record[mapping[12]]);
@@ -329,7 +382,7 @@ async function run() {
       row[5] = F;
       return applySchedulingTypes([
         ...row,
-        dictionary[N] || "",
+        dictionary.get(normalizeDictionaryKey(N)) || "",
         `${serialT}${D}`,
         columnR,
         (M || "").split(" ")[1] || "",
@@ -396,6 +449,9 @@ run.resolveSchedulingWindow = resolveSchedulingWindow;
 run.resolveSchedulingConfig = resolveSchedulingConfig;
 run.buildSchedulingCriteria = buildSchedulingCriteria;
 run.dedupeZohoRecordsById = dedupeZohoRecordsById;
+run.normalizeDictionaryKey = normalizeDictionaryKey;
+run.isSystemCollaboratorLabel = isSystemCollaboratorLabel;
+run.prepareCollaboratorDictionary = prepareCollaboratorDictionary;
 run.assertNonEmptyWindowReplacement = assertNonEmptyWindowReplacement;
 module.exports = run;
 

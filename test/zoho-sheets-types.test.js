@@ -211,6 +211,17 @@ test("Zoho Scheduling deduplica IDs, rejeita hoje e protege retorno vazio", () =
   );
 });
 
+test("Zoho Scheduling cadastra nomes novos uma vez e preserva os apelidos existentes", () => {
+  const result = scheduling.prepareCollaboratorDictionary(
+    [["Nome SIGE", "Colaborador"], ["Mayara da Silva", "Mayara"]],
+    ["  Mayara da Silva ", "Andressa de oliveira santos", "Andressa   de oliveira santos", "Integração API - Barra", ""],
+  );
+
+  assert.deepEqual(result.additions, [["Andressa de oliveira santos", "Andressa de oliveira santos"]]);
+  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Mayara da Silva")), "Mayara");
+  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Andressa de oliveira santos")), "Andressa de oliveira santos");
+});
+
 test("Zoho Scheduling aplica apenas os tipos históricos nas colunas previstas", () => {
   const row = Array.from({ length: 34 }, (_, index) => `campo-${index}`);
   row[0] = "5511999999999";

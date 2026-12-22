@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: zoho-scheduling-sheets
+  group: sheets-sync
   cancel-in-progress: false
 
 permissions:
