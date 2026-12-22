@@ -156,6 +156,21 @@ function dateToExcelSerial(dateStr) {
   );
 }
 
+function newServiceAttributionForDate(rows, saleDate) {
+  const saleDateSerial = dateToExcelSerial(formatarDataBR(saleDate));
+  if (saleDateSerial === "") return null;
+
+  const matches = (Array.isArray(rows) ? rows : []).filter((row) => {
+    const type = String(row?.[6] || "").toLowerCase();
+    return type.includes("novo") && dateToExcelSerial(row?.[19]) === saleDateSerial;
+  });
+  const responsibles = [...new Set(
+    matches.map((row) => String(row?.[15] || "").trim()).filter(Boolean),
+  )];
+  if (responsibles.length !== 1) return null;
+  return { dateSerial: saleDateSerial, responsible: responsibles[0] };
+}
+
 function parseSheetDate(value) {
   const text = String(value || "").split(" ")[0];
   const br = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -502,6 +517,15 @@ async function run() {
 
         const valorTotal = Number(p.ValorFinal || 0);
 
+        const newServiceAttribution = newServiceAttributionForDate(
+          erpByCpf.get(clienteCpfLimpo) || [],
+          dataVendaInput,
+        );
+        if (newServiceAttribution) {
+          serialNovo = newServiceAttribution.dateSerial;
+          respNovo = newServiceAttribution.responsible;
+        }
+
         // ================================
         // PROCURA NO ERP
         // ================================
@@ -510,13 +534,6 @@ async function run() {
             const tipo = (r[COL.TIPO] || "").toLowerCase();
 
             const dataERPStr = r[COL.DATA];
-
-            // NOVO
-            if (tipo.includes("novo") && serialNovo === "") {
-              serialNovo = dateToExcelSerial(dataERPStr);
-
-              respNovo = r[COL.RESP] || "Sem vendedor";
-            }
 
             // RETIRADA
             if (tipo.includes("retirada") && serialRetirada === "") {
@@ -658,6 +675,7 @@ module.exports.assertNonEmptyWindowReplacement = assertNonEmptyWindowReplacement
 module.exports.formatarDataBR = formatarDataBR;
 module.exports.formatarMesBR = formatarMesBR;
 module.exports.contactByCpfFromRows = contactByCpfFromRows;
+module.exports.newServiceAttributionForDate = newServiceAttributionForDate;
 
 if (require.main === module) {
   run().catch(() => {

@@ -11,6 +11,7 @@ const {
   duplicateDocumentIndexes,
   formatarDataBR,
   formatarMesBR,
+  newServiceAttributionForDate,
   resolveSigeWindow,
   validateFaturamentoHeader,
 } = require('../src/sige/sheets/sync');
@@ -103,6 +104,39 @@ test('reutiliza contato historico por CPF e normaliza somente o prefixo tecnico'
   ]);
   assert.equal(contacts.get('12345678900'), '5511999999999');
   assert.equal(contacts.size, 1);
+});
+
+test('SIGE atribui novo serviço somente ao responsável com evento do mesmo CPF e data', () => {
+  const row = (date, responsible, type = 'Novo serviço') => {
+    const value = Array(20).fill('');
+    value[6] = type;
+    value[15] = responsible;
+    value[19] = date;
+    return value;
+  };
+
+  assert.deepEqual(
+    newServiceAttributionForDate([
+      row('30/11/2026', 'Outra pessoa'),
+      row('01/12/2026', 'Andressa'),
+    ], '2026-12-01'),
+    { dateSerial: 46357, responsible: 'Andressa' },
+  );
+  assert.equal(
+    newServiceAttributionForDate([row('30/11/2026', 'Andressa')], '2026-12-01'),
+    null,
+  );
+  assert.equal(
+    newServiceAttributionForDate([
+      row('01/12/2026', 'Andressa'),
+      row('01/12/2026', 'Outra pessoa'),
+    ], '2026-12-01'),
+    null,
+  );
+  assert.equal(
+    newServiceAttributionForDate([row('01/12/2026', 'Andressa', 'Retirada')], '2026-12-01'),
+    null,
+  );
 });
 
 const header = [
