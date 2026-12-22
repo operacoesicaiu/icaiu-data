@@ -229,7 +229,7 @@ test("Zoho Scheduling aplica apenas os tipos históricos nas colunas previstas",
 
   const typed = scheduling.applySchedulingTypes(row);
 
-  assert.equal(typed[0], 5511999999999);
+  assert.equal(typed[0], "5511999999999");
   assert.deepEqual(GoogleSheets.literalCell(typed[3]), {
     userEnteredValue: { stringValue: "001234" },
   });

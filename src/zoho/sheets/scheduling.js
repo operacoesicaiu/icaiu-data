@@ -159,7 +159,8 @@ function applySchedulingTypes(row) {
     throw new Error("Zoho Scheduling gerou linha com largura diferente de 34");
   }
   const typed = [...row];
-  typed[0] = digitsToNumber(typed[0]);
+  // Keep the ERP order code as text so Google Sheets does not round long IDs.
+  typed[0] = GoogleSheets.textCell(typed[0]);
   typed[3] = GoogleSheets.textCell(typed[3]);
   typed[4] = toDateTimeCell(typed[4], { pattern: "dd-mm-yyyy hh:mm" });
   typed[5] = toDateTimeCell(typed[5], { pattern: "dd-mm-yyyy hh:mm" });

@@ -617,7 +617,8 @@ async function run() {
       header: latestHeader,
       newRows: uniqueRows,
       matchColumnIndexes: [3],
-      shouldReplace: (row) => isFaturamentoRowInWindow(row, inicio, ontem),
+      // Preserve manually entered bonus rows that do not have a SIGE document ID.
+      shouldReplace: (row) => Boolean(documentKey(row)) && isFaturamentoRowInWindow(row, inicio, ontem),
     });
     secureLog(
       `${result.removed} registros substituidos por ${result.inserted}.`,
