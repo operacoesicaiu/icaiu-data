@@ -172,6 +172,39 @@ test("Zoho Scheduling usa diretamente os nomes claros do repositorio", () => {
   });
 });
 
+test("Zoho Scheduling registra novos colaboradores automaticamente no dicionario", () => {
+  const current = [
+    ["Nome completo", "Nome exibido"],
+    ["Andressa Costa", "Andressa"],
+  ];
+  const result = scheduling.prepareCollaboratorDictionary(current, [
+    " Mary Hellen ",
+    "Mary   Hellen",
+    "Dyogo Silva",
+    "Fabiano Sousa Ramos",
+    "Integracao API - Agenda",
+    "andressa costa",
+  ]);
+
+  assert.deepEqual(result.additions, [
+    ["Mary Hellen", "Mary Hellen"],
+    ["Dyogo Silva", "Dyogo Silva"],
+    ["Fabiano Sousa Ramos", "Fabiano Sousa Ramos"],
+  ]);
+  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Mary Hellen")), "Mary Hellen");
+  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Dyogo Silva")), "Dyogo Silva");
+  assert.equal(result.dictionary.get(scheduling.normalizeDictionaryKey("Fabiano Sousa Ramos")), "Fabiano Sousa Ramos");
+});
+
+test("Zoho Scheduling normaliza acento e espacos sem duplicar colaborador", () => {
+  const result = scheduling.prepareCollaboratorDictionary(
+    [["Nome completo", "Nome exibido"], ["Yasmin Nascimento", "Yasmin"]],
+    ["Yasmín   Nascimento", "Yasmin Nascimento", " NOVA   VENDEDORA "],
+  );
+  assert.deepEqual(result.additions, [["NOVA VENDEDORA", "NOVA VENDEDORA"]]);
+  assert.equal(result.dictionary.get("yasmin nascimento"), "Yasmin");
+});
+
 test("Zoho Scheduling deduplica IDs, rejeita hoje e protege retorno vazio", () => {
   const first = { ID: "1", marker: "antigo" };
   const only = { ID: "2", marker: "unico" };
