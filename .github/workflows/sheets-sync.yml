@@ -3,6 +3,7 @@ name: Sheets Sync
 on:
   schedule:
     - cron: "37 5,11,17,23 * * *"
+    - cron: "20 21 * * *"
   workflow_dispatch:
     inputs:
       hablla_recovery_start:
@@ -20,6 +21,7 @@ permissions:
 
 jobs:
   sync:
+    if: github.event_name != 'schedule' || github.event.schedule != '20 21 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -101,3 +103,24 @@ jobs:
           HABLLA_CARDS_MAX_PAGES: ${{ vars.HABLLA_CARDS_MAX_PAGES || '2000' }}
           HABLLA_CARDS_PAGES_WITHOUT_RECENT_CREATED: ${{ vars.HABLLA_CARDS_PAGES_WITHOUT_RECENT_CREATED || '2' }}
           HABLLA_SPREADSHEET_ID: ${{ secrets.HABLLA_SPREADSHEET_ID }}
+
+  backup-after-sheet-trigger:
+    if: github.event_name == 'schedule' && github.event.schedule == '20 21 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Reconciliar snapshot após script da planilha
+        run: node src/sheets/run.js sige/sheets/backup-daily.js
+        env:
+          REQUIRED_ENV: GOOGLE_CLIENT_EMAIL,GOOGLE_PRIVATE_KEY,SIGE_SPREADSHEET_ID
+          GOOGLE_CLIENT_EMAIL: ${{ secrets.GOOGLE_CLIENT_EMAIL }}
+          GOOGLE_PRIVATE_KEY: ${{ secrets.GOOGLE_PRIVATE_KEY }}
+          SIGE_SPREADSHEET_ID: ${{ secrets.SIGE_SPREADSHEET_ID }}
