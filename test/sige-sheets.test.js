@@ -148,6 +148,45 @@ test('SIGE atribui novo serviço somente ao responsável com evento do mesmo CPF
   );
 });
 
+test('SIGE prefere agendamento realizado sobre falta ou cancelamento no mesmo dia', () => {
+  const names = buildCollaboratorNameMap([
+    ['Nome completo', 'Nome', 'Nome anterior'],
+    ['Mayara Andrade Oliveira dos Santos', 'Mayara Andrade Oliveira dos Santos', 'Mayara Andrade'],
+    ['Giovana Moura', 'Giovana Moura', 'Giovana'],
+    ['Andressa de Oliveira Santos', 'Andressa de Oliveira Santos', 'Andressa'],
+  ]);
+  const row = (status, responsible) => {
+    const value = Array(20).fill('');
+    value[1] = status;
+    value[6] = 'Novo serviço';
+    value[15] = responsible;
+    value[19] = '09/12/2026';
+    return value;
+  };
+
+  assert.deepEqual(
+    newServiceAttributionForDate([
+      row('Cliente faltou', 'Mayara Andrade'),
+      row('Cliente realizou o serviço', 'Giovana Moura'),
+    ], '2026-12-09', names),
+    { dateSerial: 46365, responsible: 'Giovana Moura' },
+  );
+  assert.deepEqual(
+    newServiceAttributionForDate([
+      row('Cliente cancelou o serviço', 'Mayara Andrade'),
+      row('Cliente realizou o serviço', 'Andressa'),
+    ], '2026-12-09', names),
+    { dateSerial: 46365, responsible: 'Andressa de Oliveira Santos' },
+  );
+  assert.equal(
+    newServiceAttributionForDate([
+      row('Cliente realizou o serviço', 'Giovana Moura'),
+      row('Cliente realizou o serviço', 'Andressa'),
+    ], '2026-12-09', names),
+    null,
+  );
+});
+
 test('SIGE consolida apelidos históricos no nome completo e mantém homônimas separadas', () => {
   const names = buildCollaboratorNameMap([
     ['Nome completo', 'Nome', 'Nome anterior'],

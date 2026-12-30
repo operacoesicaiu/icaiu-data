@@ -236,8 +236,15 @@ function newServiceAttributionForDate(rows, saleDate, collaboratorNames) {
     const type = String(row?.[6] || "").toLowerCase();
     return type.includes("novo") && dateToExcelSerial(row?.[19]) === saleDateSerial;
   });
+  // Prefere um agendamento Zoho concluido quando outros do mesmo CPF e dia
+  // foram falta ou cancelamento. Sem agendamento concluido, mantem o fallback
+  // atual que exige um unico responsavel elegivel.
+  const completedMatches = matches.filter(
+    (row) => normalizeCollaboratorKey(row?.[1]) === "cliente realizou o servico",
+  );
+  const attributionMatches = completedMatches.length ? completedMatches : matches;
   const responsibles = [...new Set(
-    matches
+    attributionMatches
       .map((row) => canonicalizeCollaboratorName(row?.[15], collaboratorNames))
       .filter(Boolean),
   )];
