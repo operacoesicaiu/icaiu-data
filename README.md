@@ -113,7 +113,7 @@ Os crons de dados sem `timezone` são interpretados em **UTC** pelo GitHub Actio
 | Hablla | Supabase `raw_cs_avaliacao_atendimento` | Hablla Attendants | `07 7 * * *` | 04:07 |
 | SIGE | Supabase `raw_events_faturado` | SIGE Faturamento | `38 4 * * *` | 01:38 |
 | Zenvia | Supabase `raw_contact_telefonia` | Zenvia Calls | `23 4 * * *` | 01:23 |
-| Hablla, SIGE, Zenvia e Zoho Leads | Sheets: `Base Hablla Card`, `Base Atendente`, `Base Cliente` quando existir, `Faturamento` e abas configuradas | Sheets Sync | `37 5,11,17,23 * * *` | 02:37, 08:37, 14:37 e 20:37 |
+| Hablla, SIGE, Zenvia e Zoho Leads | Sheets: `Base Hablla Card`, `Base Atendente`, `Base Cliente` quando existir, `Faturamento` e abas configuradas; `Backup Diario` após a sincronização final | Sheets Sync | `37 5,11,17,23 * * *` | 02:37, 08:37, 14:37 e 20:37 |
 | Zoho | Supabase `raw_contact_site` | Zoho Leads Recent | `13 2,8,14,20 * * *` | 23:13¹, 05:13, 11:13 e 17:13 |
 | Zoho | Supabase `raw_contact_site` | Zoho Leads | `27 16 * * *` | 13:27 |
 | Zoho | Supabase `raw_events_agendamento` | Zoho Scheduling Recent | `18 1,7,13,19 * * *` | 22:18¹, 04:18, 10:18 e 16:18 |

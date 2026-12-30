@@ -34,8 +34,12 @@ jobs:
       - name: Sincronizar planilhas
         run: |
           if [[ -z "$HABLLA_RECOVERY_START" ]]; then
-            ZOHO_SCHEDULING_SHEETS_DAYS=6 node src/sheets/run.js zoho/sheets/scheduling.js && node src/sheets/run.js sige/sheets/sync.js zenvia/sheets/sync.js zoho/sheets/leads.js hablla/sheets/sync.js
-            exit $?
+            ZOHO_SCHEDULING_SHEETS_DAYS=6 node src/sheets/run.js zoho/sheets/scheduling.js && node src/sheets/run.js sige/sheets/sync.js zenvia/sheets/sync.js zoho/sheets/leads.js hablla/sheets/sync.js || exit $?
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || "$SCHEDULE_CRON" == "37 23 * * *" ]]; then
+              node src/sheets/run.js sige/sheets/backup-daily.js
+              exit $?
+            fi
+            exit 0
           fi
 
           # Backfill manual; a rotina agendada mantem as janelas normais.
@@ -62,6 +66,7 @@ jobs:
           node src/sheets/run.js hablla/sheets/sync.js
         env:
           HABLLA_RECOVERY_START: ${{ inputs.hablla_recovery_start }}
+          SCHEDULE_CRON: ${{ github.event.schedule || '' }}
           REQUIRED_ENV: GOOGLE_CLIENT_EMAIL,GOOGLE_PRIVATE_KEY,SIGE_TOKEN,SIGE_USER,SIGE_APP,SIGE_SPREADSHEET_ID,ZENVIA_ACCESS_TOKEN,ZENVIA_SPREADSHEET_ID,ZENVIA_SHEET_NAME,ZOHO_CLIENT_ID,ZOHO_CLIENT_SECRET,ZOHO_REFRESH_TOKEN,ZOHO_ACCOUNT_OWNER,ZOHO_LEADS_APP_NAME,ZOHO_LEADS_REPORT_NAME,ZOHO_LEADS_COLUMN_MAPPING,ZOHO_LEADS_SPREADSHEET_ID,ZOHO_LEADS_SHEET_NAME,ZOHO_SCHEDULING_APP_NAME,ZOHO_SCHEDULING_REPORT_NAME,ZOHO_SCHEDULING_COLUMN_MAPPING,ZOHO_SCHEDULING_SPREADSHEET_ID,ZOHO_SCHEDULING_SHEET_NAME,HABLLA_TOKEN,HABLLA_WORKSPACE_ID,HABLLA_BOARD_ID,HABLLA_SPREADSHEET_ID
           GOOGLE_CLIENT_EMAIL: ${{ secrets.GOOGLE_CLIENT_EMAIL }}
           GOOGLE_PRIVATE_KEY: ${{ secrets.GOOGLE_PRIVATE_KEY }}
